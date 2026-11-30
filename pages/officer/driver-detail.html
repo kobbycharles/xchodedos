@@ -264,6 +264,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/js/notifications.js"></script>
+<script src="/js/maintenance.js"></script>
 <script src="/js/sync.js"></script>
 <script>
   const SUPABASE_URL      = 'https://lhcrfsemshilnzyqoypd.supabase.co';
@@ -482,6 +483,36 @@
       const c = assignment.cars;
       const startStr = assignment.hire_start_date ? new Date(assignment.hire_start_date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}) : '—';
       const endStr   = assignment.hire_end_date   ? new Date(assignment.hire_end_date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})   : 'Open-ended';
+      const { data: maintLogs } = await db.from('car_maintenance_log').select('*').eq('car_id', c.id);
+      const mSummary = getCarMaintenanceSummary(maintLogs || []);
+      const mBadge = { unknown:'badge-gray', ok:'badge-green', due_soon:'badge-amber', overdue:'badge-red' };
+      const mLabel = { unknown:'Not logged', ok:'Up to date', due_soon:'Due soon', overdue:'Overdue' };
+      const escT = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const vehicleCards = `
+        <div class="detail-card" style="margin-bottom:1rem">
+          <div class="detail-card-title" style="display:flex;justify-content:space-between;align-items:center">
+            <span>Vehicle Details</span>
+            <a href="/pages/officer/car-detail.html?id=${c.id}" style="font-size:.72rem;color:var(--brand);font-weight:600">Open vehicle →</a>
+          </div>
+          <div class="detail-row"><span class="detail-key">Vehicle</span><span class="detail-val">${escT(c.make)} ${escT(c.model)} ${escT(c.year)}</span></div>
+          <div class="detail-row"><span class="detail-key">Colour</span><span class="detail-val">${escT(c.color || '—')}</span></div>
+          <div class="detail-row"><span class="detail-key">Plate Number</span><span class="detail-val">${escT(c.plate_number)}</span></div>
+          ${c.vin ? `<div class="detail-row"><span class="detail-key">VIN</span><span class="detail-val">${escT(c.vin)}</span></div>` : ''}
+          ${c.mileage ? `<div class="detail-row"><span class="detail-key">Mileage</span><span class="detail-val">${Number(c.mileage).toLocaleString()} km</span></div>` : ''}
+        </div>
+        <div class="detail-card" style="margin-bottom:1rem">
+          <div class="detail-card-title">Servicing &amp; Maintenance</div>
+          ${Object.values(mSummary).map(m => `
+            <div class="detail-row" style="align-items:flex-start">
+              <span class="detail-key">${m.label}</span>
+              <span class="detail-val" style="text-align:right">
+                <span class="badge ${mBadge[m.status]}">${mLabel[m.status]}</span>
+                <div style="font-size:.72rem;color:var(--gray-500);margin-top:.25rem;font-weight:400">
+                  Last: ${formatMaintenanceDate(m.lastServiceDate)}<br>Next due: ${m.dueDate ? formatMaintenanceDate(m.dueDate) : '—'}
+                </div>
+              </span>
+            </div>`).join('')}
+        </div>`;
       carSection.innerHTML = `
         <div class="car-assigned" style="margin-bottom:1rem">
           <div class="car-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1l3-4h8l3 4h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/></svg></div>
@@ -500,7 +531,8 @@
           <div class="detail-row"><span class="detail-key">End Date</span><span class="detail-val">${endStr}</span></div>
           <div class="detail-row"><span class="detail-key">Weekly Payment</span><span class="detail-val">GHS ${assignment.weekly_payment}</span></div>
           ${assignment.total_contract_value ? `<div class="detail-row"><span class="detail-key">Total Contract Value</span><span class="detail-val">GHS ${parseFloat(assignment.total_contract_value).toLocaleString()}</span></div>` : ''}
-        </div>`;
+        </div>
+        ${vehicleCards}`;
     } else {
       carSection.innerHTML = `<div style="background:var(--warning-bg);border-radius:12px;padding:.875rem 1rem;margin-bottom:1rem;font-size:.85rem;color:#92400e;border:1px solid #fde68a;display:flex;align-items:center;justify-content:space-between;gap:.75rem">
         <span>⚠️ No vehicle assigned yet.</span>
